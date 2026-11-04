@@ -2,6 +2,7 @@ package com.employeemanagement.service;
 
 import com.employeemanagement.dto.DepartmentDTO;
 import com.employeemanagement.entity.Department;
+import com.employeemanagement.entity.Employee;
 import com.employeemanagement.exception.ResourceNotFoundException;
 import com.employeemanagement.exception.BadRequestException;
 import com.employeemanagement.repository.DepartmentRepository;
