@@ -563,6 +563,170 @@ spring:
 
 ---
 
+## Section 7: Multithreading & Async Operations
+
+### Q21: What is CompletableFuture and how is it used in this application?
+
+**Answer:**
+
+**CompletableFuture** is a class in Java that represents a future result of an asynchronous computation. It provides a rich API for composing, combining, and executing asynchronous tasks.
+
+**In your application:**
+- Used in `ReportGenerationService` for async report generation
+- Custom thread pool (`reportExecutor`) configured in `AsyncConfig`
+- Demonstrates multithreading with visible thread switching in logs
+
+**Log evidence of multithreading:**
+```
+10:17:06.104 [http-nio-8080-exec-4] - Controller receives request
+10:17:06.609 [http-nio-8080-exec-4] - Fetching employee data
+10:17:06.661 [http-nio-8080-exec-4] - Fetched employee data
+10:17:06.974 [ReportGenerator-1] - Report generated (different thread!)
+```
+
+**Key methods used:**
+- `supplyAsync()` - Run task asynchronously on custom executor
+- `thenApply()` - Transform result when ready
+- `exceptionally()` - Handle errors gracefully
+- `allOf()` - Wait for multiple futures to complete
+- `join()` - Block and wait for result (used in controller)
+
+---
+
+### Q22: What are the different thread pool types configured in AsyncConfig?
+
+**Answer:**
+
+The application configures multiple thread pools for different use cases:
+
+**1. FixedThreadPool (emailExecutor)**
+```java
+executor.setCorePoolSize(5);
+executor.setMaxPoolSize(5);
+```
+- Fixed number of threads (5)
+- Used for email notifications
+- Controlled resource usage
+
+**2. CachedThreadPool (reportExecutor)**
+```java
+executor.setCorePoolSize(0);
+executor.setMaxPoolSize(20);
+```
+- Creates threads on demand
+- Reuses idle threads
+- Used for report generation
+
+**3. ScheduledThreadPool (scheduledExecutor)**
+```java
+Executors.newScheduledThreadPool(3)
+```
+- Fixed number of threads (3)
+- Used for periodic tasks (health checks, data sync)
+- Supports scheduled/delayed execution
+
+**4. Custom ThreadPool (bulkOperationExecutor)**
+```java
+executor.setCorePoolSize(10);
+executor.setMaxPoolSize(20);
+```
+- Scales between 10-20 threads
+- Used for bulk operations
+- CallerRunsPolicy for queue overflow
+
+---
+
+### Q23: Why does the controller use `.join()` instead of returning CompletableFuture directly?
+
+**Answer:**
+
+**Security Context Propagation:**
+
+When returning `CompletableFuture` directly from a controller, Spring MVC handles the async response. However, when the async task completes on a different thread, the security context (authentication information) may not be propagated automatically.
+
+**The solution used:**
+```java
+// Controller
+public ResponseEntity<ApiResponse<EmployeeReport>> generateEmployeeReport(Long id) {
+    EmployeeReport report = reportGenerationService.generateEmployeeReport(id).join();
+    return ResponseEntity.ok(ApiResponse.success("Employee report generated", report));
+}
+```
+
+**Benefits:**
+- Response is sent from the original authenticated HTTP thread
+- Security context is preserved
+- Still demonstrates multithreading (service layer uses async)
+- Thread switching is visible in logs
+
+**Trade-offs:**
+- HTTP thread waits for async operation to complete
+- Not truly non-blocking for the client
+- Simpler error handling
+
+---
+
+### Q24: What is the difference between execute() and submit() in ExecutorService?
+
+**Answer:**
+
+**execute() - Fire and Forget:**
+```java
+executor.execute(() -> {
+    // Task runs, no return value
+});
+```
+- Returns void
+- Used for tasks that don't return a value
+- Cannot check if task completed or get result
+
+**submit() - Returns Future:**
+```java
+Future<String> future = executor.submit(() -> {
+    return "result";
+});
+```
+- Returns Future/CompletableFuture
+- Can get result with `future.get()`
+- Can check if task completed with `future.isDone()`
+- Can cancel task with `future.cancel()`
+
+**In your application:**
+- `@Async` void methods → equivalent to `execute()`
+- `CompletableFuture.supplyAsync()` → equivalent to `submit()`
+
+---
+
+### Q25: What is CallerRunsPolicy in thread pool configuration?
+
+**Answer:**
+
+**CallerRunsPolicy** is a rejection handler that executes the task on the calling thread when the thread pool is saturated.
+
+**Configuration:**
+```java
+executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+```
+
+**How it works:**
+1. Thread pool queue is full
+2. All threads are busy
+3. New task arrives
+4. Instead of rejecting, the calling thread executes the task
+
+**Benefits:**
+- Prevents task rejection
+- Acts as a backpressure mechanism
+- Slows down producer when consumer is overwhelmed
+
+**Other rejection policies:**
+- `AbortPolicy` (default) - Throws RejectedExecutionException
+- `CallerRunsPolicy` - Runs on calling thread
+- `DiscardPolicy` - Silently discards task
+- `DiscardOldestPolicy` - Discards oldest task, adds new one
+
+---
+
 ## Summary - Key Interview Points
 
 ### Application Lifecycle:

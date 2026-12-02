@@ -10,7 +10,9 @@ import com.employeemanagement.repository.DepartmentRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -18,7 +20,6 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@Transactional
 public class EmployeeService {
 
     @Autowired
@@ -30,6 +31,11 @@ public class EmployeeService {
     @Autowired
     private ModelMapper modelMapper;
 
+    @Autowired
+    @Lazy
+    private EmailNotificationService emailNotificationService;
+
+    @Transactional
     public EmployeeDTO createEmployee(EmployeeDTO employeeDTO) {
         log.info("Creating employee with email: {}", employeeDTO.getEmail());
 
@@ -46,9 +52,13 @@ public class EmployeeService {
         Employee savedEmployee = employeeRepository.save(employee);
         log.info("Employee created successfully with id: {}", savedEmployee.getId());
 
+        // Send welcome email asynchronously
+        emailNotificationService.sendWelcomeEmail(savedEmployee.getId());
+
         return mapToDTO(savedEmployee);
     }
 
+    @Transactional
     public EmployeeDTO updateEmployee(Long id, EmployeeDTO employeeDTO) {
         log.info("Updating employee with id: {}", id);
 
@@ -80,6 +90,7 @@ public class EmployeeService {
         return mapToDTO(updatedEmployee);
     }
 
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public EmployeeDTO getEmployeeById(Long id) {
         log.info("Fetching employee with id: {}", id);
         Employee employee = employeeRepository.findById(id)
@@ -87,7 +98,7 @@ public class EmployeeService {
         return mapToDTO(employee);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<EmployeeDTO> getAllEmployees() {
         log.info("Fetching all employees");
         return employeeRepository.findAll().stream()
@@ -95,7 +106,7 @@ public class EmployeeService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<EmployeeDTO> getActiveEmployees() {
         log.info("Fetching all active employees");
         return employeeRepository.findAllActive().stream()
@@ -103,7 +114,7 @@ public class EmployeeService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<EmployeeDTO> getEmployeesByDepartment(Long departmentId) {
         log.info("Fetching employees for department: {}", departmentId);
         return employeeRepository.findActiveEmployeesByDepartment(departmentId).stream()
@@ -111,7 +122,7 @@ public class EmployeeService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<EmployeeDTO> searchEmployees(String searchTerm) {
         log.info("Searching employees with term: {}", searchTerm);
         return employeeRepository.searchEmployees(searchTerm).stream()
@@ -119,6 +130,7 @@ public class EmployeeService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public void deleteEmployee(Long id) {
         log.info("Deleting employee with id: {}", id);
         Employee employee = employeeRepository.findById(id)
@@ -127,6 +139,7 @@ public class EmployeeService {
         log.info("Employee deleted successfully with id: {}", id);
     }
 
+    @Transactional
     public void deactivateEmployee(Long id) {
         log.info("Deactivating employee with id: {}", id);
         Employee employee = employeeRepository.findById(id)
@@ -134,6 +147,9 @@ public class EmployeeService {
         employee.setIsActive(false);
         employeeRepository.save(employee);
         log.info("Employee deactivated successfully with id: {}", id);
+
+        // Send deactivation notification asynchronously
+        emailNotificationService.sendDeactivationNotification(id);
     }
 
     private EmployeeDTO mapToDTO(Employee employee) {

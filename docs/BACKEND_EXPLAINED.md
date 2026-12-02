@@ -482,6 +482,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     // SELECT * FROM employees WHERE email = ?
     Optional<Employee> findByEmail(String email);
     
+    // Check if employee exists by email (returns boolean)
+    // Spring generates: SELECT CASE WHEN COUNT(*) > 0 THEN true ELSE false END FROM employees WHERE email = ?
+    boolean existsByEmail(String email);
+    
     // Spring automatically generates SQL for this:
     // SELECT * FROM employees WHERE department_id = ?
     List<Employee> findByDepartmentId(Long departmentId);
@@ -812,6 +816,123 @@ Header: Algorithm and token type
 Payload: Data (username, issued date, expiration)
 Signature: Digital signature (proves authenticity)
 ```
+
+---
+
+## Multithreading and Async Operations
+
+### Report Generation with CompletableFuture
+
+The project uses `CompletableFuture` for asynchronous report generation, demonstrating multithreading concepts.
+
+#### AsyncConfig.java - Thread Pool Configuration
+
+```java
+@Configuration
+@EnableAsync
+public class AsyncConfig {
+    
+    @Bean(name = "reportExecutor")
+    public Executor reportExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(0);           // Start with 0 threads
+        executor.setMaxPoolSize(20);          // Maximum 20 threads
+        executor.setQueueCapacity(50);        // Queue up to 50 tasks
+        executor.setThreadNamePrefix("ReportGenerator-");
+        executor.setRejectedExecutionHandler(
+            new ThreadPoolExecutor.CallerRunsPolicy()
+        );
+        executor.initialize();
+        return executor;
+    }
+}
+```
+
+**What this does:**
+- Creates a cached thread pool for report generation
+- Threads are created on demand and reused when idle
+- If queue is full, the calling thread executes the task (CallerRunsPolicy)
+
+#### ReportGenerationService.java - Async Report Generation
+
+```java
+@Service
+public class ReportGenerationService {
+    
+    @Autowired
+    @Qualifier("reportExecutor")
+    private Executor reportExecutor;
+    
+    public CompletableFuture<EmployeeReport> generateEmployeeReport(Long employeeId) {
+        // Step 1: Fetch employee data (synchronous, on HTTP thread)
+        EmployeeDTO employee = employeeService.getEmployeeById(employeeId);
+        
+        // Step 2: Generate report asynchronously (on separate thread)
+        return CompletableFuture.supplyAsync(() -> {
+            // Heavy processing happens here on ReportGenerator thread
+            EmployeeReport report = new EmployeeReport();
+            report.setEmployeeId(employee.getId());
+            report.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());
+            // ... more processing
+            return report;
+        }, reportExecutor)
+        .exceptionally(ex -> {
+            // Handle errors
+            EmployeeReport errorReport = new EmployeeReport();
+            errorReport.setError("Failed to generate report: " + ex.getMessage());
+            return errorReport;
+        });
+    }
+}
+```
+
+**Multithreading in action (from logs):**
+```
+10:17:06.104 [http-nio-8080-exec-4] - Controller receives request
+10:17:06.609 [http-nio-8080-exec-4] - Fetching employee data
+10:17:06.661 [http-nio-8080-exec-4] - Fetched employee data
+10:17:06.974 [ReportGenerator-1] - Report generated (different thread!)
+```
+
+**Key concepts:**
+- **HTTP thread (`http-nio-8080-exec-4`)**: Handles the request, fetches data
+- **Async thread (`ReportGenerator-1`)**: Does the heavy report generation work
+- **Thread pool**: Reuses threads instead of creating new ones each time
+- **CompletableFuture**: Represents a future result that may not be available yet
+
+#### CompletableFuture Methods Used
+
+1. **supplyAsync()**: Run a task asynchronously
+   ```java
+   CompletableFuture.supplyAsync(() -> heavyTask(), executor)
+   ```
+
+2. **thenApply()**: Transform the result when it's ready
+   ```java
+   future.thenApply(result -> transform(result))
+   ```
+
+3. **exceptionally()**: Handle errors
+   ```java
+   future.exceptionally(ex -> handleError(ex))
+   ```
+
+4. **join()**: Wait for the result (blocking)
+   ```java
+   EmployeeReport report = future.join();  // Blocks until complete
+   ```
+
+#### Why Use Multithreading?
+
+**Benefits:**
+- **Non-blocking**: HTTP thread can handle other requests while report generates
+- **Parallelism**: Multiple reports can generate simultaneously
+- **Scalability**: Better resource utilization
+
+**Trade-offs:**
+- **Complexity**: Harder to debug and test
+- **Overhead**: Thread switching has small cost
+- **Context**: Security context may not propagate automatically
 
 ---
 

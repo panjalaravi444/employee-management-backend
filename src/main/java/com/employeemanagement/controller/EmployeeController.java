@@ -28,6 +28,9 @@ public class EmployeeController {
     @Autowired
     private EmployeeService employeeService;
 
+    @Autowired
+    private com.employeemanagement.service.BulkOperationService bulkOperationService;
+
     @PostMapping
     @Operation(summary = "Create a new employee", description = "Creates a new employee record in the system")
     @ApiResponses(value = {
@@ -144,5 +147,19 @@ public class EmployeeController {
         log.info("PUT request to deactivate employee with id: {}", id);
         employeeService.deactivateEmployee(id);
         return ResponseEntity.ok(com.employeemanagement.dto.ApiResponse.success("Employee deactivated successfully", null));
+    }
+
+    @PostMapping("/bulk-import")
+    @Operation(summary = "Bulk import employees", description = "Imports multiple employees in parallel using ExecutorService")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Bulk import completed"),
+        @ApiResponse(responseCode = "400", description = "Invalid input data")
+    })
+    public ResponseEntity<com.employeemanagement.dto.ApiResponse<com.employeemanagement.service.BulkOperationService.BulkImportResult>> bulkImportEmployees(
+            @Valid @RequestBody List<EmployeeDTO> employeeDTOs) {
+        log.info("POST request to bulk import {} employees", employeeDTOs.size());
+        com.employeemanagement.service.BulkOperationService.BulkImportResult result = 
+            bulkOperationService.bulkImportEmployees(employeeDTOs);
+        return ResponseEntity.ok(com.employeemanagement.dto.ApiResponse.success("Bulk import completed", result));
     }
 }

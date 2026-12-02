@@ -13,6 +13,8 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
 
     Optional<Department> findByName(String name);
 
+    boolean existsByName(String name);
+
     @Query("SELECT d FROM Department d WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :searchTerm, '%'))")
     List<Department> searchDepartments(@Param("searchTerm") String searchTerm);
 }

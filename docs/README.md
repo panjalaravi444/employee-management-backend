@@ -50,11 +50,19 @@ The Employee Management System is a RESTful API built with Spring Boot that prov
   - Search employees by name
   - Filter by department
   - Employee validation with custom constraints
+  - Bulk import employees in parallel
 
 - **Department Management**
   - Create, read, update, delete departments
   - View employees per department
   - Department validation
+
+- **Report Generation**
+  - Employee reports with async processing
+  - Department reports with statistics
+  - Comprehensive reports with all employee data
+  - Bulk report generation in parallel
+  - Demonstrates CompletableFuture and multithreading
 
 - **Authentication & Authorization**
   - JWT-based stateless authentication
@@ -76,6 +84,13 @@ The Employee Management System is a RESTful API built with Spring Boot that prov
   - Configured for frontend integration
   - Support for multiple origins
 
+- **Async Operations**
+  - Custom thread pools for different use cases
+  - Email notifications with fixed thread pool
+  - Report generation with cached thread pool
+  - Scheduled tasks with scheduled thread pool
+  - Bulk operations with scalable thread pool
+
 ## Project Structure
 
 ```
@@ -84,12 +99,14 @@ backend/
 │   ├── main/
 │   │   ├── java/com/employeemanagement/
 │   │   │   ├── config/
+│   │   │   │   ├── AsyncConfig.java         # Thread pool configuration
 │   │   │   │   ├── CorsConfig.java          # CORS configuration
 │   │   │   │   └── DataInitializer.java     # Default data initialization
 │   │   │   ├── controller/
 │   │   │   │   ├── AuthController.java      # Authentication endpoints
 │   │   │   │   ├── DepartmentController.java # Department CRUD
-│   │   │   │   └── EmployeeController.java  # Employee CRUD
+│   │   │   │   ├── EmployeeController.java  # Employee CRUD
+│   │   │   │   └── ReportController.java    # Report generation endpoints
 │   │   │   ├── dto/
 │   │   │   │   ├── ApiResponse.java         # Standard API response
 │   │   │   │   ├── AuthRequest.java         # Login request
@@ -114,8 +131,11 @@ backend/
 │   │   │   │   ├── SecurityConfig.java
 │   │   │   │   └── UserDetailsServiceImpl.java
 │   │   │   ├── service/
+│   │   │   │   ├── BulkOperationService.java  # Bulk operations with parallel processing
 │   │   │   │   ├── DepartmentService.java
-│   │   │   │   └── EmployeeService.java
+│   │   │   │   ├── EmployeeService.java
+│   │   │   │   ├── ReportGenerationService.java  # Async report generation
+│   │   │   │   └── ScheduledTaskService.java    # Scheduled tasks
 │   │   │   └── EmployeeManagementApplication.java
 │   │   └── resources/
 │   │       └── application.yml              # Application configuration
@@ -306,6 +326,35 @@ Content-Type: application/json
 ```http
 DELETE /v1/employees/{id}
 Authorization: Bearer <token>
+```
+
+### Report Endpoints
+
+#### Generate Employee Report
+```http
+GET /v1/reports/employee/{employeeId}
+Authorization: Bearer <token>
+```
+
+#### Generate Department Report
+```http
+GET /v1/reports/department/{departmentId}
+Authorization: Bearer <token>
+```
+
+#### Generate Comprehensive Report
+```http
+GET /v1/reports/comprehensive
+Authorization: Bearer <token>
+```
+
+#### Generate Bulk Reports
+```http
+POST /v1/reports/bulk
+Authorization: Bearer <token>
+Content-Type: application/json
+
+[1, 2, 3]
 ```
 
 ## Authentication
@@ -589,7 +638,7 @@ The API uses standard HTTP status codes:
 - [ ] Export data to CSV/PDF
 - [ ] Audit logging
 - [ ] Rate limiting
-- [ ] API documentation with Swagger/OpenAPI
+- [ ] API documentation with Swagger/OpenAPI (already implemented)
 - [ ] Unit and integration tests
 - [ ] Docker containerization
 - [ ] CI/CD pipeline
